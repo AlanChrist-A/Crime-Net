@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRIMENET — TN Criminal Intelligence</title>
+<style>
+  :root{
+    --bg-primary:#20201f; --bg-panel:#0d1117; --bg-card:#161b22;
+    --border-subtle:#21262d; --border-card:#30363d;
+    --text-primary:#e6edf3; --text-muted:#8b949e; --text-dimmed:#484f58;
+    --accent-red:#f85149; --accent-amber:#d29922; --accent-blue:#388bfd;
+    --accent-green:#3fb950; --accent-purple:#8957e5;
+    --topbar-bg:#060810;
+    --side-w:300px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:var(--bg-primary); color:var(--text-primary);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:13px; overflow:hidden;
+  }
+  #app{display:flex; flex-direction:column; height:100vh; width:100vw;}
+
+  /* TOPBAR */
+  #topbar{
+    height:48px; min-height:48px; background:var(--topbar-bg);
+    border-bottom:1px solid var(--border-subtle);
+    display:flex; align-items:center; padding:0 16px; gap:0;
+  }
+  /* Sized off the side panel so the search field lines up with the suspect
+     cards below it, and slides left with the panel when it is collapsed. */
+  .topbar-left{
+    display:flex; align-items:center; gap:12px; white-space:nowrap;
+    min-width:calc(var(--side-w) - 16px);
+    transition:min-width .25s ease;
+  }
+  .brand{display:flex; align-items:baseline; gap:10px; white-space:nowrap;}
+  .brand .name{font-weight:700; letter-spacing:1px; font-size:15px;}
+  .brand .sub{color:var(--text-muted); font-size:10px; letter-spacing:1.5px;}
+  #side-toggle{
+    display:flex; flex-direction:column; justify-content:center; gap:3px;
+    width:26px; height:26px; padding:0 4px; cursor:pointer; flex:0 0 auto;
+    border:1px solid var(--border-card); border-radius:6px; background:var(--bg-card);
+  }
+  #side-toggle span{display:block; height:1.5px; background:var(--text-muted); border-radius:1px;}
+  #side-toggle:hover{border-color:#8957e5;}
+  #side-toggle:hover span{background:var(--text-primary);}
+  #search-wrap{flex:1; display:flex; justify-content:flex-start; padding-left:8px;}
+  #search{
+    width:100%; max-width:420px; background:var(--bg-card);
+    border:1px solid var(--border-card); border-radius:6px;
+    color:var(--text-primary); padding:6px 12px; font-size:12px; outline:none;
+  }
+  #search:focus{border-color:var(--accent-blue);}
+
+  /* MAIN */
+  #main{flex:1; display:flex; min-height:0;}
+
+  /* SIDEBAR */
+  #sidebar{
+    width:300px; min-width:300px; background:#1f1e1e;
+    border-right:1px solid var(--border-subtle);
+    overflow-y:auto; overflow-x:hidden; padding:16px;
+    transition:width .25s ease, min-width .25s ease, padding .25s ease;
+  }
+  #app.side-closed{--side-w:0px;}
+  #app.side-closed #sidebar{
+    width:0; min-width:0; padding-left:0; padding-right:0; border-right:none;
+  }
+  #sidebar::-webkit-scrollbar{width:8px;}
+  #sidebar::-webkit-scrollbar-thumb{background:var(--border-card); border-radius:4px;}
+  .dataset{color:var(--text-muted); font-size:11px; margin-bottom:14px; line-height:1.4;}
+  .stats-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:20px;}
+  .stat-card{
+    background:var(--bg-card); border:1px solid var(--border-card);
+    border-radius:8px; padding:10px 12px;
+  }
+  .stat-card .num{font-size:20px; font-weight:700;}
+  .stat-card .lbl{font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px;}
+  .section-h{
+    font-size:10px; color:var(--text-muted); text-transform:uppercase;
+    letter-spacing:1.5px; margin:18px 0 8px;
+  }
+  .comm-row,.risk-row{
+    display:flex; align-items:center; gap:8px; padding:7px 8px;
+    border-radius:6px; cursor:pointer; font-size:12px;
+  }
+  .comm-row:hover,.risk-row:hover{background:var(--bg-card);}
+  .comm-row.active{background:var(--bg-card); outline:1px solid var(--border-card);}
+  .dot{width:9px; height:9px; border-radius:50%; flex-shrink:0;}
+  .comm-info{flex:1; min-width:0;}
+  .comm-info .cn{color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .comm-info .cl{color:var(--text-muted); font-size:10px;}
+  .comm-count{color:var(--text-dimmed); font-size:10px;}
+  .risk-row .rank{color:var(--text-dimmed); font-variant-numeric:tabular-nums; width:18px;}
+  .risk-row .rname{flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .risk-row .rscore{color:var(--accent-red); font-variant-numeric:tabular-nums;}
+  .role-filter{display:flex; align-items:center; gap:8px; padding:5px 8px; font-size:12px; cursor:pointer;}
+  .role-filter input{accent-color:var(--accent-blue);}
+
+  /* GRAPH */
+  #graph-wrap{flex:1; position:relative; min-width:0; background:var(--bg-primary);}
+  #graph{position:absolute; inset:0;}
+
+  /* DOSSIER */
+  #dossier{
+    position:absolute; right:16px; top:64px; width:270px;
+    background:var(--bg-panel); border:1px solid var(--border-card);
+    border-radius:10px; padding:16px; display:none;
+    box-shadow:0 12px 40px rgba(0,0,0,.5);
+  }
+  #dossier.open{display:block;}
+  #dossier .close{
+    position:absolute; top:10px; right:12px; cursor:pointer;
+    color:var(--text-muted); font-size:16px; line-height:1;
+  }
+  #dossier .d-name{font-size:17px; font-weight:700; margin-bottom:8px; padding-right:16px;}
+  .badge{display:inline-block; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:600; color:#fff;}
+  #dossier .d-row{margin:10px 0; font-size:12px; color:var(--text-muted);}
+  #dossier .d-row b{color:var(--text-primary); font-weight:600;}
+  .risk-bar{height:6px; background:var(--bg-card); border-radius:3px; overflow:hidden; margin-top:4px;}
+  .risk-bar > i{display:block; height:100%; background:var(--accent-red);}
+  .flag-badge{background:var(--accent-red); color:#fff; padding:2px 8px; border-radius:4px; font-size:10px; font-weight:700; letter-spacing:1px;}
+
+  /* LINK / TREE CONTROLS */
+  .d-actions{display:flex; align-items:center; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle);}
+  .btn{
+    flex:1; text-align:center; cursor:pointer; user-select:none;
+    background:var(--bg-card); border:1px solid var(--border-card);
+    border-radius:6px; padding:7px 10px; font-size:12px; font-weight:600;
+    color:var(--text-primary); transition:background .15s,border-color .15s;
+  }
+  .btn:hover{background:#1c2430; border-color:#484f58;}
+  .btn.primary{background:rgba(137,87,229,.18); border-color:#8957e5; color:#d2c1ff;}
+  .btn.primary:hover{background:rgba(137,87,229,.30);}
+  .depth-ctl{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--text-muted);}
+  .depth-ctl .step{
+    width:22px; height:22px; line-height:20px; text-align:center; cursor:pointer;
+    background:var(--bg-card); border:1px solid var(--border-card); border-radius:4px;
+    color:var(--text-primary); user-select:none;
+  }
+  .depth-ctl .step:hover{background:#1c2430;}
+  .depth-ctl .val{min-width:14px; text-align:center; color:var(--text-primary); font-weight:600;}
+
+  /* LINK MODE BANNER */
+  #link-banner{
+    position:absolute; left:16px; top:16px; display:none;
+    background:var(--bg-panel); border:1px solid #8957e5; border-radius:8px;
+    padding:8px 12px; font-size:11px; color:var(--text-muted);
+    box-shadow:0 8px 24px rgba(0,0,0,.5); align-items:center; gap:12px;
+  }
+  #link-banner.open{display:flex;}
+  #link-banner b{color:#d2c1ff;}
+  #link-banner .x{cursor:pointer; color:var(--text-muted); font-size:14px;}
+  #link-banner .x:hover{color:var(--text-primary);}
+
+  /* LEFT SUSPECT STACK — the trail back up the investigation */
+  #suspects{
+    position:absolute; left:16px; top:62px; bottom:16px; width:232px;
+    display:none; flex-direction:column; gap:10px;
+    overflow-y:auto; padding-right:4px;
+  }
+  #suspects.open{display:flex;}
+  #suspects::-webkit-scrollbar{width:6px;}
+  #suspects::-webkit-scrollbar-thumb{background:var(--border-card); border-radius:3px;}
+  .s-card{
+    flex:0 0 auto; cursor:pointer;
+    background:var(--bg-panel); border:1px solid var(--border-card);
+    border-radius:9px; padding:10px 12px;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);
+    transition:border-color .15s, transform .15s;
+  }
+  .s-card:hover{border-color:#44c66e; transform:translateX(2px);}
+  .s-card.primary{border-color:#44c66e;}
+  .s-rank{font-size:9px; letter-spacing:1.4px; color:#a884ff; font-weight:700; margin-bottom:3px;}
+  .s-card.primary .s-rank{color:#d2c1ff;}
+  .s-name{font-size:13px; font-weight:700; color:var(--text-primary); margin-bottom:6px; line-height:1.2;}
+  .s-meta{display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:6px;}
+  .s-meta .badge{font-size:9px; padding:1px 6px;}
+  .s-meta .flag-badge{font-size:9px; padding:1px 5px;}
+  .s-line{font-size:10px; color:var(--text-muted); margin-top:5px;}
+  .s-card .risk-bar{margin-top:6px; height:4px;}
+  .s-rank{display:flex; align-items:center; justify-content:space-between;}
+  .s-chev{color:var(--text-dimmed); font-size:10px; transition:transform .18s;}
+  .s-card.expanded .s-chev{transform:rotate(180deg);}
+  .s-more{display:none; margin-top:8px; padding-top:8px; border-top:1px solid var(--border-subtle);}
+  .s-card.expanded .s-more{display:block;}
+  .s-more b{color:var(--text-primary); font-weight:600;}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="topbar-left">
+      <div id="side-toggle" title="Show / hide the side panel" aria-label="Toggle side panel">
+        <span></span><span></span><span></span>
+      </div>
+      <div class="brand"><span class="name">CRIMENET</span><span class="sub">TN CRIMINAL INTELLIGENCE</span></div>
+    </div>
+    <div id="search-wrap"><input id="search" placeholder="Search a suspect by name, alias, or town…" autocomplete="off"></div>
+  </div>
+  <div id="main">
+    <div id="sidebar">
+      <div class="dataset">Tamil Nadu Organized Crime Network — Jan 2026</div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="num">90</div><div class="lbl">Suspects</div></div>
+        <div class="stat-card"><div class="num">140</div><div class="lbl">Connections</div></div>
+        <div class="stat-card"><div class="num">5</div><div class="lbl">Networks</div></div>
+        <div class="stat-card"><div class="num">18</div><div class="lbl">High Risk</div></div>
+      </div>
+      <div class="section-h">Crime Networks</div>
+      <div id="comm-list"></div>
+      <div class="section-h">Most Wanted</div>
+      <div id="risk-list"></div>
+      <div class="section-h">Filter by Role</div>
+      <div id="role-list"></div>
+    </div>
+    <div id="graph-wrap">
+      <div id="graph"></div>
+      <div id="dossier"><span class="close" id="dossier-close">✕</span><div id="dossier-body"></div></div>
+      <div id="link-banner"><span id="link-banner-text"></span><span class="x" id="link-clear">✕</span></div>
+      <div id="suspects"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import Graph from "https://esm.sh/graphology@0.25.4";
+import forceAtlas2 from "https://esm.sh/graphology-layout-forceatlas2@0.10.1";
+import Sigma from "https://esm.sh/sigma@3.0.0";
+
+/* ---------- DATA ---------- */
+// [id,label,role,location,community,pagerank,risk_score,flagged,[aliases]]
+const NODES=[
+["n01","Murugesan Pillai","Boss","Madurai",0,0.95,0.97,true,["Muru Anna","Sand King"]],
+["n02","Karuppaiah Thevar","Broker","Dindigul",0,0.72,0.81,true,["Karuppu"]],
+["n03","Velayutham Nadar","Foot Soldier","Virudhunagar",0,0.41,0.54,false,["Velu"]],
+["n04","Annamalai Gounder","Financier","Salem",0,0.63,0.72,true,["Anna Finance"]],
+["n05","Pitchaimuthu Raja","Hawala Operator","Tirunelveli",0,0.38,0.49,false,["Pitchai"]],
+["n06","Duraisamy Pillai","Lawyer","Madurai",0,0.44,0.61,false,["Durai Advocate"]],
+["n07","Ramasamy Yadav","Foot Soldier","Sivakasi",0,0.29,0.38,false,["Rama"]],
+["n08","Thangavel Murugan","Broker","Theni",0,0.55,0.67,true,["Thangu"]],
+["n09","Periyasamy Konar","Shell Company","Coimbatore",0,0.47,0.58,false,["PSK Constructions"]],
+["n10","Marimuthu Pillai","Foot Soldier","Ramanathapuram",0,0.22,0.31,false,["Mari"]],
+["n11","Subbaiah Goundar","Politician","Salem",0,0.61,0.74,true,["Subbu MLA"]],
+["n12","Chellapandi Nadar","Hawala Operator","Thoothukudi",0,0.34,0.44,false,["Chella"]],
+["n13","Irulappan Thevar","Foot Soldier","Sivaganga",0,0.19,0.28,false,["Irul"]],
+["n14","Kathiresan Pillai","Broker","Madurai",0,0.51,0.63,false,["Kathi"]],
+["n15","Nallathambi Raja","Financier","Dindigul",0,0.43,0.55,false,["Nalla Finance"]],
+["n16","Ponraj Murugan","Foot Soldier","Madurai",0,0.17,0.25,false,["Pon"]],
+["n17","Rajaraman Thevar","Shell Company","Chennai",0,0.39,0.51,false,["RRT Exports"]],
+["n18","Solaimalai Pillai","Foot Soldier","Virudhunagar",0,0.14,0.21,false,["Solai"]],
+["n19","Selvam Arockiasamy","Boss","Rameswaram",1,0.93,0.96,true,["Selvam Kadal","Sea King"]],
+["n20","Mariyappan Fisher","Broker","Nagapattinam",1,0.69,0.79,true,["Mari Kadal"]],
+["n21","Thangaraj Mudaliar","Hawala Operator","Cuddalore",1,0.52,0.64,true,["Thanga Hawala"]],
+["n22","Krishnamurthy Pillai","Lawyer","Chennai",1,0.46,0.57,false,["KM Advocate"]],
+["n23","Palanivel Rajan","Foot Soldier","Pamban",1,0.28,0.37,false,["Palani"]],
+["n24","Murugesan Fisheries","Shell Company","Rameswaram",1,0.44,0.56,false,["MF Exports"]],
+["n25","Chinnasamy Nadar","Financier","Thoothukudi",1,0.58,0.69,true,["Chinna Finance"]],
+["n26","Arockiam Peter","Foot Soldier","Kanyakumari",1,0.23,0.32,false,["Peter"]],
+["n27","Sagayaraj Anthony","Broker","Nagapattinam",1,0.49,0.61,false,["Saga"]],
+["n28","Devaraj Murugan","Politician","Ramanathapuram",1,0.57,0.70,true,["Deva MP"]],
+["n29","Ratchagan Thevar","Foot Soldier","Mandapam",1,0.18,0.26,false,["Ratcha"]],
+["n30","Panner Selvam","Hawala Operator","Cuddalore",1,0.36,0.46,false,["Panner"]],
+["n31","Ilayaraja Nadar","Shell Company","Chennai",1,0.41,0.52,false,["IR Shipping"]],
+["n32","Govindasamy Fisher","Foot Soldier","Rameswaram",1,0.15,0.22,false,["Govinda"]],
+["n33","Kannan Arockiasamy","Broker","Nagapattinam",1,0.48,0.59,false,["Kannan"]],
+["n34","Thirumal Pillai","Financier","Thoothukudi",1,0.42,0.53,false,["Thiru Finance"]],
+["n35","Senthil Kumar Fisher","Foot Soldier","Pamban",1,0.13,0.19,false,["Senthil"]],
+["n36","Arokianathan Xavier","Lawyer","Chennai",1,0.37,0.47,false,["Xavier Advocate"]],
+["n37","Kandasamy Muthusamy","Boss","Coimbatore",2,0.91,0.95,true,["KM Finance","Crypto King"]],
+["n38","Suresh Babu Pillai","Financier","Chennai",2,0.74,0.83,true,["Suresh Crypto"]],
+["n39","Venkatesan Mudaliar","Shell Company","Chennai",2,0.61,0.73,true,["VM Holdings","VM Realty"]],
+["n40","Balasubramanian CA","Lawyer","Coimbatore",2,0.49,0.60,false,["Bala CA"]],
+["n41","Rajendran Pillai","Hawala Operator","Tiruppur",2,0.55,0.67,true,["Raja Hawala"]],
+["n42","Murugan Digital","Shell Company","Chennai",2,0.43,0.54,false,["MD Fintech"]],
+["n43","Pazhanivel Chettiar","Financier","Karur",2,0.38,0.49,false,["Pazha Finance"]],
+["n44","Srinivasan Iyer","Politician","Chennai",2,0.64,0.76,true,["Srini MLA"]],
+["n45","Thilagavathi Amma","Shell Company","Coimbatore",2,0.35,0.45,false,["TA Textiles"]],
+["n46","Anbalagan Murugan","Broker","Tiruppur",2,0.46,0.57,false,["Anbu"]],
+["n47","Karthikeyan Pillai","Foot Soldier","Coimbatore",2,0.21,0.30,false,["Karthi"]],
+["n48","Saravanan Mudaliar","Hawala Operator","Chennai",2,0.40,0.51,false,["Sara Hawala"]],
+["n49","Chelladurai Nadar","Foot Soldier","Tiruppur",2,0.16,0.24,false,["Chella"]],
+["n50","Venkataraman Pillai","Shell Company","Chennai",2,0.44,0.55,false,["VP Exports"]],
+["n51","Natarajan Chettiar","Broker","Karur",2,0.47,0.58,false,["Nata"]],
+["n52","Ganesan Murugan","Foot Soldier","Coimbatore",2,0.12,0.18,false,["Gane"]],
+["n53","Soundararajan Pillai","Financier","Chennai",2,0.53,0.65,false,["Soundar Finance"]],
+["n54","Kumarasamy Thevar","Foot Soldier","Tiruppur",2,0.11,0.17,false,["Kumar"]],
+["n55","Ravi Shankar Pillai","Boss","Chennai",3,0.89,0.94,true,["Ravi Don","North Chennai King"]],
+["n56","Moorthy Naicker","Broker","Tiruvallur",3,0.67,0.77,true,["Moorthy"]],
+["n57","Chelvan Murugan","Hawala Operator","Vellore",3,0.50,0.62,true,["Chelvan Hawala"]],
+["n58","Rajaram Pillai","Shell Company","Chennai",3,0.42,0.53,false,["RP Pharma"]],
+["n59","Pandian Mudaliar","Foot Soldier","Kancheepuram",3,0.25,0.34,false,["Pandi"]],
+["n60","Selvaraj Naicker","Financier","Tiruvallur",3,0.56,0.68,true,["Selva Finance"]],
+["n61","Murugan Pillai","Politician","Chennai",3,0.62,0.75,true,["Murugan Councillor"]],
+["n62","Arumugam Naicker","Broker","Vellore",3,0.45,0.56,false,["Aru"]],
+["n63","Prabakaran Murugan","Foot Soldier","Tiruvallur",3,0.20,0.29,false,["Praba"]],
+["n64","Subramanian Pillai","Lawyer","Chennai",3,0.48,0.59,false,["Subra Advocate"]],
+["n65","Tamilarasan Naicker","Shell Company","Kancheepuram",3,0.33,0.43,false,["TN Logistics"]],
+["n66","Vijayakumar Pillai","Foot Soldier","Chennai",3,0.16,0.23,false,["Vijay"]],
+["n67","Durai Murugan","Hawala Operator","Vellore",3,0.37,0.47,false,["Durai Hawala"]],
+["n68","Baskaran Naicker","Foot Soldier","Tiruvallur",3,0.14,0.20,false,["Baska"]],
+["n69","Kannan Pillai","Broker","Chennai",3,0.44,0.55,false,["Kannan"]],
+["n70","Periyakaruppan Naicker","Financier","Vellore",3,0.39,0.50,false,["Periya Finance"]],
+["n71","Elumalai Pillai","Foot Soldier","Kancheepuram",3,0.10,0.16,false,["Elu"]],
+["n72","Rajendran Naicker","Shell Company","Chennai",3,0.38,0.48,false,["RN Traders"]],
+["n73","Arumugam Chettiar","Boss","Chennai",4,0.88,0.93,true,["Aru Anna","Nexus Don"]],
+["n74","Shanmugam Pillai","Politician","Chennai",4,0.76,0.85,true,["Shanmu Minister"]],
+["n75","Velmurugan Chettiar","Broker","Kancheepuram",4,0.65,0.76,true,["Vel Broker"]],
+["n76","Palaniappan Mudaliar","Lawyer","Chennai",4,0.54,0.66,false,["Palani Advocate"]],
+["n77","Thirumaran Chettiar","Financier","Vellore",4,0.50,0.62,true,["Thiru Finance"]],
+["n78","Nagalingam Pillai","Shell Company","Chennai",4,0.45,0.56,false,["NLP Holdings"]],
+["n79","Muthukrishnan Chettiar","Hawala Operator","Vellore",4,0.40,0.51,false,["Muthu Hawala"]],
+["n80","Raghunathan Pillai","Politician","Chennai",4,0.60,0.72,true,["Raghu MP"]],
+["n81","Chellapan Mudaliar","Foot Soldier","Kancheepuram",4,0.22,0.31,false,["Chella"]],
+["n82","Vaithiyanathan Chettiar","Broker","Chennai",4,0.46,0.57,false,["Vaithi"]],
+["n83","Sundaresan Pillai","Shell Company","Vellore",4,0.36,0.46,false,["SP Constructions"]],
+["n84","Krishnaswamy Chettiar","Financier","Chennai",4,0.52,0.64,false,["KS Finance"]],
+["n85","Murugesan Mudaliar","Foot Soldier","Kancheepuram",4,0.13,0.19,false,["Muru"]],
+["n86","Ponnusamy Chettiar","Lawyer","Chennai",4,0.43,0.54,false,["Ponnu Advocate"]],
+["n87","Alagarsamy Pillai","Hawala Operator","Vellore",4,0.35,0.45,false,["Alagar Hawala"]],
+["n88","Sadasivam Chettiar","Foot Soldier","Chennai",4,0.11,0.17,false,["Sada"]],
+["n89","Thiagarajan Mudaliar","Shell Company","Kancheepuram",4,0.39,0.50,false,["TM Realty"]],
+["n90","Veerapandian Chettiar","Broker","Chennai",4,0.47,0.58,false,["Veera"]]
+];
+
+// [id,source,target,relation,weight,type]
+const EDGES=[
+["e001","n01","n02","Direct command",0.92,"hierarchy"],
+["e002","n01","n04","Finance channel",0.88,"financial"],
+["e003","n01","n08","Field operations",0.85,"operational"],
+["e004","n01","n11","Political protection",0.83,"operational"],
+["e005","n02","n03","Ground control",0.71,"hierarchy"],
+["e006","n02","n05","Hawala routing",0.68,"financial"],
+["e007","n04","n09","Shell company feed",0.74,"financial"],
+["e008","n04","n15","Finance relay",0.69,"financial"],
+["e009","n06","n01","Legal cover",0.77,"operational"],
+["e010","n08","n07","Enforcer command",0.62,"hierarchy"],
+["e011","n08","n14","Distribution link",0.66,"operational"],
+["e012","n09","n17","Shell network",0.58,"financial"],
+["e013","n11","n12","Hawala via politician",0.61,"financial"],
+["e014","n14","n13","Ground relay",0.54,"hierarchy"],
+["e015","n15","n16","Cash runner",0.48,"financial"],
+["e016","n17","n18","Front company labor",0.43,"operational"],
+["e017","n05","n10","Runner assignment",0.51,"hierarchy"],
+["e018","n03","n16","Field pair",0.45,"operational"],
+["e019","n19","n20","Sea route command",0.91,"hierarchy"],
+["e020","n19","n25","Finance channel",0.87,"financial"],
+["e021","n19","n28","Political cover",0.84,"operational"],
+["e022","n20","n21","Hawala link",0.73,"financial"],
+["e023","n20","n27","Broker relay",0.67,"operational"],
+["e024","n21","n30","Hawala chain",0.65,"financial"],
+["e025","n22","n19","Legal defense",0.76,"operational"],
+["e026","n24","n31","Shell network",0.59,"financial"],
+["e027","n25","n34","Finance relay",0.68,"financial"],
+["e028","n27","n33","Distribution",0.63,"operational"],
+["e029","n28","n24","Political-shell link",0.72,"financial"],
+["e030","n33","n29","Ground control",0.55,"hierarchy"],
+["e031","n34","n35","Cash runner",0.47,"financial"],
+["e032","n36","n22","Legal network",0.58,"operational"],
+["e033","n23","n32","Field pair",0.44,"operational"],
+["e034","n30","n26","Runner chain",0.49,"hierarchy"],
+["e035","n31","n36","Shell-legal link",0.53,"financial"],
+["e036","n20","n23","Field assign",0.57,"hierarchy"],
+["e037","n37","n38","Crypto command",0.90,"financial"],
+["e038","n37","n39","Shell control",0.86,"financial"],
+["e039","n37","n41","Hawala network",0.82,"financial"],
+["e040","n37","n44","Political nexus",0.79,"operational"],
+["e041","n38","n42","Crypto routing",0.71,"financial"],
+["e042","n39","n45","Shell chain",0.66,"financial"],
+["e043","n40","n37","CA cover",0.74,"operational"],
+["e044","n41","n48","Hawala relay",0.63,"financial"],
+["e045","n43","n53","Finance chain",0.60,"financial"],
+["e046","n44","n50","Shell via politician",0.69,"financial"],
+["e047","n46","n47","Field relay",0.52,"operational"],
+["e048","n48","n49","Cash runner",0.46,"financial"],
+["e049","n50","n51","Shell network",0.55,"financial"],
+["e050","n51","n52","Ground control",0.43,"hierarchy"],
+["e051","n53","n54","Runner pair",0.41,"operational"],
+["e052","n42","n43","Fintech-finance",0.58,"financial"],
+["e053","n45","n46","Textile front",0.51,"financial"],
+["e054","n38","n44","Crypto-political",0.76,"operational"],
+["e055","n55","n56","North Chennai command",0.90,"hierarchy"],
+["e056","n55","n60","Finance channel",0.86,"financial"],
+["e057","n55","n61","Political cover",0.83,"operational"],
+["e058","n56","n57","Hawala routing",0.72,"financial"],
+["e059","n56","n62","Distribution broker",0.66,"operational"],
+["e060","n57","n67","Hawala chain",0.64,"financial"],
+["e061","n58","n65","Shell network",0.58,"financial"],
+["e062","n60","n70","Finance relay",0.67,"financial"],
+["e063","n61","n58","Political-shell",0.71,"financial"],
+["e064","n62","n69","Broker chain",0.62,"operational"],
+["e065","n64","n55","Legal defense",0.75,"operational"],
+["e066","n69","n63","Field control",0.54,"hierarchy"],
+["e067","n70","n71","Cash runner",0.45,"financial"],
+["e068","n65","n72","Shell chain",0.52,"financial"],
+["e069","n59","n68","Field pair",0.43,"operational"],
+["e070","n67","n59","Runner assign",0.48,"hierarchy"],
+["e071","n72","n66","Front labor",0.40,"operational"],
+["e072","n56","n63","Ground relay",0.56,"hierarchy"],
+["e073","n73","n74","Nexus command",0.91,"hierarchy"],
+["e074","n73","n75","Broker control",0.87,"operational"],
+["e075","n73","n77","Finance channel",0.83,"financial"],
+["e076","n73","n80","Political ally",0.80,"operational"],
+["e077","n74","n78","Shell via minister",0.74,"financial"],
+["e078","n75","n82","Broker chain",0.67,"operational"],
+["e079","n76","n73","Legal cover",0.77,"operational"],
+["e080","n77","n84","Finance relay",0.65,"financial"],
+["e081","n79","n87","Hawala chain",0.61,"financial"],
+["e082","n80","n83","Shell via MP",0.70,"financial"],
+["e083","n82","n81","Field control",0.53,"hierarchy"],
+["e084","n84","n85","Cash runner",0.44,"financial"],
+["e085","n83","n89","Shell network",0.56,"financial"],
+["e086","n86","n76","Legal network",0.59,"operational"],
+["e087","n87","n88","Hawala runner",0.46,"financial"],
+["e088","n89","n90","Shell-broker",0.51,"financial"],
+["e089","n90","n85","Broker-runner",0.42,"operational"],
+["e090","n75","n79","Broker-hawala",0.64,"financial"],
+["e091","n01","n19","Sand-Coast alliance",0.78,"operational"],
+["e092","n01","n37","Sand-Finance hawala",0.81,"financial"],
+["e093","n19","n55","Coast-Drug route",0.75,"operational"],
+["e094","n37","n73","Finance-Political nexus",0.84,"financial"],
+["e095","n55","n73","Drug-Political cover",0.79,"operational"],
+["e096","n11","n44","Politician network",0.72,"operational"],
+["e097","n44","n74","Political bridge",0.76,"operational"],
+["e098","n28","n61","Coastal-Drug politician",0.69,"operational"],
+["e099","n04","n38","Sand-Crypto finance",0.73,"financial"],
+["e100","n25","n43","Coastal-Financial link",0.67,"financial"],
+["e101","n21","n41","Hawala cross-link",0.70,"financial"],
+["e102","n57","n79","Drug-Political hawala",0.65,"financial"],
+["e103","n08","n56","Sand-Drug ops",0.61,"operational"],
+["e104","n39","n78","Shell company bridge",0.68,"financial"],
+["e105","n02","n20","Broker alliance",0.63,"operational"],
+["e106","n14","n62","Predicted broker link",0.52,"predicted"],
+["e107","n30","n48","Predicted hawala bridge",0.48,"predicted"],
+["e108","n51","n82","Predicted finance-political",0.45,"predicted"],
+["e109","n67","n87","Predicted hawala chain",0.43,"predicted"],
+["e110","n09","n58","Predicted shell bridge",0.41,"predicted"]
+];
+
+const COMMUNITIES=[
+{id:0,name:"Sand Mafia Cluster",leader:"Murugesan Pillai",emoji:"🔴",base:"#c0392b",flag:"#ff6b6b"},
+{id:1,name:"Coastal Smuggling Ring",leader:"Selvam Arockiasamy",emoji:"🟡",base:"#d4a017",flag:"#ffd700"},
+{id:2,name:"Financial Crime Layer",leader:"Kandasamy Muthusamy",emoji:"🔵",base:"#2980b9",flag:"#56b4e9"},
+{id:3,name:"Drug Trafficking Network",leader:"Ravi Shankar Pillai",emoji:"🟢",base:"#27ae60",flag:"#2ecc71"},
+{id:4,name:"Political Nexus Cell",leader:"Arumugam Chettiar",emoji:"🟣",base:"#8e44ad",flag:"#9b59b6"}
+];
+
+const ROLE_COLORS={
+"Boss":"#f85149","Broker":"#d29922","Foot Soldier":"#8b949e","Politician":"#8957e5",
+"Financier":"#3fb950","Lawyer":"#388bfd","Hawala Operator":"#db61a2","Shell Company":"#a371f7"
+};
+const ROLES=Object.keys(ROLE_COLORS);
+
+
+/* ---------- BUILD GRAPH ---------- */
+const graph=new Graph();
+const nodeMeta={};
+NODES.forEach(([id,label,role,location,community,pagerank,risk,flagged,aliases])=>{
+  const comm=COMMUNITIES[community];
+  let size=pagerank*8+2; if(flagged) size+=3;
+  const color=flagged?comm.flag:comm.base;
+  nodeMeta[id]={id,label,role,location,community,pagerank,risk,flagged,aliases,baseColor:color,baseSize:size};
+  const ang=(community/5)*Math.PI*2;
+  graph.addNode(id,{
+    label,
+    x:Math.cos(ang)*140 + (Math.random()*80-40),
+    y:Math.sin(ang)*140 + (Math.random()*80-40),
+    size,color,baseColor:color,baseSize:size
+  });
+});
+
+function edgeColor(type){
+  if(type==="hierarchy") return "rgba(190,197,204,0.30)";
+  if(type==="financial") return "rgba(56,139,253,0.22)";
+  if(type==="predicted") return "rgba(139,148,158,0.08)";
+  return "rgba(139,148,158,0.14)"; // operational / default
+}
+EDGES.forEach(([id,source,target,relation,weight,type])=>{
+  const size=type==="predicted"?0.8:weight*1.5;
+  graph.addEdgeWithKey(id,source,target,{
+    relation,weight,etype:type,size,
+    color:edgeColor(type),baseColor:edgeColor(type),baseSize:size
+  });
+});
+
+/* ---------- LAYOUT ---------- */
+forceAtlas2.assign(graph,{
+  iterations:150,
+  settings:{slowDown:8,gravity:1,scalingRatio:9,barnesHutOptimize:true,strongGravityMode:false}
+});
+
+// Remember the organic layout so LINK mode can be undone.
+const BBOX={minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity};
+graph.forEachNode((id,a)=>{
+  nodeMeta[id].bx=a.x; nodeMeta[id].by=a.y;
+  if(a.x<BBOX.minX)BBOX.minX=a.x; if(a.x>BBOX.maxX)BBOX.maxX=a.x;
+  if(a.y<BBOX.minY)BBOX.minY=a.y; if(a.y>BBOX.maxY)BBOX.maxY=a.y;
+});
+BBOX.w=BBOX.maxX-BBOX.minX; BBOX.h=BBOX.maxY-BBOX.minY;
+BBOX.cx=(BBOX.minX+BBOX.maxX)/2; BBOX.cy=(BBOX.minY+BBOX.maxY)/2;
+
+/* ---------- LABELS ---------- */
+/* Sigma centres labels to the right of the node, where they collide with the
+   edges fanning out of it. Draw them centred underneath instead, and use the
+   same routine for the hover layer so no opaque box is painted behind the text. */
+function drawLabelBelow(ctx,data,settings){
+  if(!data.label) return;
+  ctx.save();
+  ctx.font=`${settings.labelWeight} ${settings.labelSize}px ${settings.labelFont}`;
+  ctx.textAlign="center";
+  ctx.textBaseline="top";
+  const y=data.y+data.size+5;
+  // faint dark halo keeps the text legible where it crosses an edge
+  ctx.lineWidth=3;
+  ctx.strokeStyle="rgba(10,12,16,0.85)";
+  ctx.lineJoin="round";
+  ctx.strokeText(data.label,data.x,y);
+  ctx.fillStyle=settings.labelColor.color||"#e6edf3";
+  ctx.fillText(data.label,data.x,y);
+  ctx.restore();
+}
+
+/* ---------- SIGMA ---------- */
+const renderer=new Sigma(graph,document.getElementById("graph"),{
+  allowInvalidContainer:true,
+  labelFont:'-apple-system,"Segoe UI",Roboto,sans-serif',
+  labelSize:12,
+  labelWeight:"500",
+  labelColor:{color:"#e6edf3"},
+  labelRenderedSizeThreshold:9999,   // hide all labels unless forced
+  defaultDrawNodeLabel:drawLabelBelow,
+  defaultDrawNodeHover:drawLabelBelow,   // same renderer => no white hover box
+  defaultEdgeColor:"rgba(139,148,158,0.12)",
+  enableEdgeEvents:false
+});
+renderer.getCamera().setState({ratio:1.2});
+
+/* ---------- STATE ---------- */
+const state={
+  hovered:null, selected:null, search:"",
+  activeComm:null,
+  enabledRoles:new Set(ROLES),
+  link:null,            // active link-tree, see buildLinkTree()
+  linkDepth:3,          // how many hops the LINK traversal expands
+  hoverNode:null,       // node driving the hover fade (outlives the pointer)
+  hoverNbs:new Set(),   // hoverNode + its neighbours
+  hoverT:0,             // 0 = resting, 1 = fully highlighted
+  hoverTarget:0
+};
+
+/* ---------- COLOR BLENDING (for smooth hover fades) ---------- */
+const _cCache=new Map();
+function parseColor(c){
+  if(_cCache.has(c)) return _cCache.get(c);
+  let out=[136,136,136,1];
+  if(c[0]==="#"){
+    let h=c.slice(1);
+    if(h.length===3) h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    out=[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16),1];
+  }else{
+    const m=c.match(/rgba?\(([^)]+)\)/);
+    if(m){
+      const v=m[1].split(",").map(x=>parseFloat(x.trim()));
+      out=[v[0],v[1],v[2],v.length>3?v[3]:1];
+    }
+  }
+  _cCache.set(c,out); return out;
+}
+function mix(c1,c2,t){
+  if(t<=0) return c1;
+  if(t>=1) return c2;
+  const a=parseColor(c1), b=parseColor(c2);
+  const r=Math.round(a[0]+(b[0]-a[0])*t),
+        g=Math.round(a[1]+(b[1]-a[1])*t),
+        bl=Math.round(a[2]+(b[2]-a[2])*t),
+        al=(a[3]+(b[3]-a[3])*t).toFixed(3);
+  return `rgba(${r},${g},${bl},${al})`;
+}
+
+const DIM_NODE="rgba(60,60,60,0.20)";
+const DIM_EDGE="rgba(110,110,120,0.02)";
+const HL_EDGE ="rgba(147,112,219,0.90)";
+
+function nodeVisible(id){
+  return state.enabledRoles.has(nodeMeta[id].role);
+}
+
+/* A node is on screen only if it survives every active isolation mode.
+   LINK isolation wins outright — the tree is meant to be read on its own,
+   and it deliberately ignores community boundaries so a cross-community
+   associate (and the edge reaching it) still shows up in the tree. */
+function nodeOnScreen(id){
+  if(!nodeVisible(id)) return false;
+  if(state.link) return state.link.nodes.has(id);
+  if(state.activeComm!==null) return nodeMeta[id].community===state.activeComm;
+  return true;
+}
+
+/* The colour/size a node settles at with no pointer on the graph. */
+function restingNode(id,res){
+  const m=nodeMeta[id];
+  if(state.link){
+    res.color = id===state.link.root ? "#ffffff" : m.baseColor;
+    if(id===state.link.root) res.size=m.baseSize+3;
+    res.forceLabel=true;
+    return;
+  }
+  if(state.search){
+    if(id===state.search){ res.color="#ffffff"; res.size=m.baseSize+4; res.forceLabel=true; }
+    else { res.color=mix(m.baseColor,"rgba(90,90,90,0.25)",1); res.label=""; }
+    return;
+  }
+  if(state.activeComm!==null){ res.color=m.baseColor; res.forceLabel=true; return; }
+  if(state.selected===id){ res.color="#ffffff"; res.size=m.baseSize+3; res.forceLabel=true; }
+}
+
+renderer.setSetting("nodeReducer",(id,data)=>{
+  const res=Object.assign({},data);
+  if(!nodeOnScreen(id)){res.hidden=true; return res;}
+  restingNode(id,res);
+
+  // hover fades in/out over state.hoverT (0..1) instead of snapping
+  if(state.hoverNode && state.hoverT>0){
+    if(state.hoverNbs.has(id)){
+      if(state.hoverT>0.30) res.forceLabel=true;
+    }else{
+      res.color=mix(res.color,DIM_NODE,state.hoverT);
+      if(state.hoverT>0.30) res.label="";
+    }
+  }
+  return res;
+});
+
+function restingEdge(id,s,t,res){
+  if(state.link){
+    if(state.link.treeEdges.has(id)){ res.color=HL_EDGE; res.size=2.2; }
+    else { res.color="rgba(147,112,219,0.20)"; res.size=1; }  // extra ties inside the tree
+    return;
+  }
+  if(state.search){
+    if(s===state.search||t===state.search){ res.color="rgba(147,112,219,0.7)"; res.size=Math.max(res.size,1.6); }
+    else res.color=DIM_EDGE;
+  }
+}
+
+renderer.setSetting("edgeReducer",(id,data)=>{
+  const res=Object.assign({},data);
+  const [s,t]=graph.extremities(id);
+
+  if(!nodeOnScreen(s)||!nodeOnScreen(t)){res.hidden=true; return res;}
+  restingEdge(id,s,t,res);
+
+  if(state.hoverNode && state.hoverT>0){
+    if(s===state.hoverNode||t===state.hoverNode){
+      res.color=mix(res.color,HL_EDGE,state.hoverT);
+      res.size=res.size+(2.6-res.size)*state.hoverT;
+    }else{
+      res.color=mix(res.color,DIM_EDGE,state.hoverT);
+    }
+  }
+  return res;
+});
+
+/* ---------- LINK: BFS/DFS NETWORK TREE ---------- */
+/*
+ * The tree is persistent and grows outward. The PRIMARY suspect stays the root
+ * for the whole investigation; pressing Link on a node already in the tree
+ * expands that node's own branch in place instead of re-rooting.
+ *
+ *   BFS  — from the node being expanded, assigns each newly reached associate
+ *          its shortest-hop level and the parent that reached it. Nodes already
+ *          in the tree keep the position they earned, so the chain the officer
+ *          has already walked never rearranges under them.
+ *   DFS  — post-order walk over the whole tree to place it: one column per
+ *          level, children stacked, each parent centred on its own children.
+ */
+function newTree(root){
+  return {root, parent:{[root]:null}, level:{[root]:0}, children:{[root]:[]},
+          nodes:new Set([root]), chain:[root], pos:{}, treeEdges:new Set(), maxLevel:0};
+}
+
+/* BFS outward from `from`, attaching only associates the tree hasn't got yet. */
+function expandFrom(tree,from,maxDepth){
+  let frontier=[from], added=0;
+  for(let d=1; d<=maxDepth && frontier.length; d++){
+    const next=[];
+    frontier.forEach(cur=>{
+      const nb=[];
+      graph.forEachNeighbor(cur,n=>{ nb.push(n); });
+      // strongest / highest-risk associates first, so branches read by importance
+      nb.sort((a,b)=>nodeMeta[b].risk-nodeMeta[a].risk);
+      nb.forEach(n=>{
+        if(tree.nodes.has(n)) return;               // already placed — leave it be
+        if(!nodeVisible(n)) return;                 // respect role filters
+        if(!edgeAllowedBetween(cur,n)) return;
+        tree.nodes.add(n);
+        tree.level[n]=tree.level[cur]+1;
+        tree.parent[n]=cur;
+        tree.children[n]=[];
+        tree.children[cur].push(n);
+        next.push(n); added++;
+      });
+    });
+    frontier=next;
+  }
+  if(!tree.chain.includes(from)) tree.chain.push(from);
+  return added;
+}
+
+/* DFS placement over the whole tree + the edges that actually carry it. */
+function layoutTree(tree){
+  tree.maxLevel=Math.max(...Object.values(tree.level));
+  const leaves=countLeaves(tree.root,tree.children);
+  const colGap=Math.min(BBOX.w*0.85/Math.max(tree.maxLevel,1), BBOX.w*0.26);
+  const rowGap=Math.min(BBOX.h*0.85/Math.max(leaves-1,1), BBOX.h*0.10);
+
+  const pos={};
+  let slot=0;
+  (function place(node){
+    const kids=tree.children[node];
+    if(!kids.length){
+      pos[node]={x:tree.level[node]*colGap, y:slot*rowGap};
+      slot++;
+      return;
+    }
+    kids.forEach(place);
+    const ys=kids.map(k=>pos[k].y);
+    pos[node]={x:tree.level[node]*colGap, y:(Math.min(...ys)+Math.max(...ys))/2};
+  })(tree.root);
+
+  // centre the whole tree on the original layout's centre
+  const xs=Object.values(pos).map(p=>p.x), ys=Object.values(pos).map(p=>p.y);
+  const dx=BBOX.cx-(Math.min(...xs)+Math.max(...xs))/2;
+  const dy=BBOX.cy-(Math.min(...ys)+Math.max(...ys))/2;
+  Object.keys(pos).forEach(k=>{ pos[k].x+=dx; pos[k].y+=dy; });
+  tree.pos=pos;
+
+  const treeEdges=new Set();
+  Object.keys(tree.parent).forEach(n=>{
+    const par=tree.parent[n]; if(!par) return;
+    const e=graph.edge(par,n)||graph.edge(n,par);
+    if(e) treeEdges.add(e);
+  });
+  tree.treeEdges=treeEdges;
+  return tree;
+}
+
+function countLeaves(node,children){
+  const kids=children[node];
+  if(!kids.length) return 1;
+  return kids.reduce((n,k)=>n+countLeaves(k,children),0);
+}
+
+function edgeAllowedBetween(a,b){
+  return !!(graph.edge(a,b)||graph.edge(b,a));
+}
+
+/* --- animate nodes to a target map (or back to the organic layout) --- */
+let animFrame=null;
+function animateTo(targets,done){
+  if(animFrame) cancelAnimationFrame(animFrame);
+  // rAF is paused in a hidden tab — snap instead of leaving the layout half-applied
+  if(document.hidden){
+    graph.forEachNode(id=>{
+      const t=targets[id]; if(!t) return;
+      graph.setNodeAttribute(id,"x",t.x); graph.setNodeAttribute(id,"y",t.y);
+    });
+    renderer.refresh(); if(done) done(); return;
+  }
+  const from={};
+  graph.forEachNode((id,a)=>{ from[id]={x:a.x,y:a.y}; });
+  const t0=performance.now(), dur=750;
+  (function step(now){
+    const raw=Math.min((now-t0)/dur,1);
+    const t=raw<0.5 ? 4*raw*raw*raw : 1-Math.pow(-2*raw+2,3)/2;   // easeInOutCubic
+    graph.forEachNode(id=>{
+      const tgt=targets[id]||from[id];
+      graph.setNodeAttribute(id,"x",from[id].x+(tgt.x-from[id].x)*t);
+      graph.setNodeAttribute(id,"y",from[id].y+(tgt.y-from[id].y)*t);
+    });
+    if(raw<1) animFrame=requestAnimationFrame(step);
+    else{ animFrame=null; if(done) done(); }
+  })(performance.now());
+}
+
+const banner=document.getElementById("link-banner");
+const bannerText=document.getElementById("link-banner-text");
+
+function runLink(id){
+  const fresh = !state.link || !state.link.nodes.has(id);
+  if(fresh){
+    // new investigation — this node becomes the fixed PRIMARY suspect
+    state.link=newTree(id);
+  }
+  // else: keep the primary root, grow this node's branch in place
+  const added=expandFrom(state.link,id,state.linkDepth);
+  layoutTree(state.link);
+
+  state.search=""; searchInput.value="";
+  state.activeComm=null;   // the tree is read on its own, across community lines
+  document.querySelectorAll(".comm-row").forEach(r=>r.classList.remove("active"));
+
+  animateTo(state.link.pos);
+  bannerText.innerHTML=`<b>${nodeMeta[state.link.root].label}</b>`;
+  banner.classList.add("open");
+  renderSuspectStack();
+
+  renderer.refresh();
+  if(fresh) renderer.getCamera().animate({x:0.5,y:0.5,ratio:0.95},{duration:750});
+  openDossier(id);
+  return added;
+}
+
+/* ---------- LEFT-HAND SUSPECT STACK ---------- */
+/* One card per suspect the officer has expanded from, primary first, so the
+   trail back up the investigation stays on screen however deep it goes. */
+const ORDINALS=["PRIMARY","SECONDARY","TERTIARY"];
+function ordinalFor(i){ return ORDINALS[i] || `${i+1}TH SUSPECT`; }
+
+const stackEl=document.getElementById("suspects");
+const openCards=new Set();   // cards stay expanded across tree growth
+
+function renderSuspectStack(){
+  if(!state.link || state.link.chain.length===0){
+    stackEl.classList.remove("open"); stackEl.innerHTML=""; openCards.clear(); return;
+  }
+  stackEl.innerHTML=state.link.chain.map((id,i)=>{
+    const m=nodeMeta[id], c=COMMUNITIES[m.community];
+    const kids=state.link.children[id];
+    const par=state.link.parent[id];
+    const step=state.link.level[id]===0?"primary":"step "+state.link.level[id];
+    return `<div class="s-card${i===0?" primary":""}${openCards.has(id)?" expanded":""}" data-node="${id}">
+      <div class="s-rank">${ordinalFor(i)}<span class="s-chev">▾</span></div>
+      <div class="s-name">${m.label}</div>
+      <div class="s-meta"><span class="badge" style="background:${ROLE_COLORS[m.role]}">${m.role}</span>
+        ${m.flagged?'<span class="flag-badge">FLAGGED</span>':""}</div>
+      <div class="s-line">${m.location} · ${step} · ${kids.length} contact${kids.length===1?"":"s"}</div>
+      <div class="risk-bar"><i style="width:${m.risk*100}%"></i></div>
+      <div class="s-line"><span class="dot" style="display:inline-block;background:${c.base}"></span> ${c.name}</div>
+      <div class="s-more">
+        <div class="s-line"><b>Risk score:</b> ${m.risk.toFixed(2)}</div>
+        <div class="s-line"><b>PageRank:</b> ${m.pagerank.toFixed(2)}</div>
+        <div class="s-line"><b>Aliases:</b> ${m.aliases.join(", ")}</div>
+        <div class="s-line"><b>Connections:</b> ${graph.degree(id)} in the full network</div>
+        ${par?`<div class="s-line"><b>Reached via:</b> ${nodeMeta[par].label}</div>`:""}
+        ${kids.length?`<div class="s-line"><b>Contacts opened:</b> ${kids.map(k=>nodeMeta[k].label).join(", ")}</div>`:""}
+      </div>
+    </div>`;
+  }).join("");
+  stackEl.classList.add("open");
+  // Expand in place only — the camera stays where it is so this card can be read
+  // side by side with the dossier of whichever suspect is currently in focus.
+  stackEl.querySelectorAll(".s-card").forEach(el=>{
+    el.onclick=()=>{
+      const n=el.dataset.node;
+      if(openCards.has(n)){ openCards.delete(n); el.classList.remove("expanded"); }
+      else { openCards.add(n); el.classList.add("expanded"); }
+    };
+  });
+}
+
+function clearLink(){
+  if(!state.link) return;
+  state.link=null;
+  banner.classList.remove("open");
+  renderSuspectStack();
+  const targets={};
+  graph.forEachNode(id=>{ targets[id]={x:nodeMeta[id].bx,y:nodeMeta[id].by}; });
+  animateTo(targets);
+  renderer.refresh();
+  renderer.getCamera().animate({x:0.5,y:0.5,ratio:1.2},{duration:750});
+}
+document.getElementById("link-clear").onclick=()=>{ clearLink(); clearCommunity(); };
+
+/* ---------- COMMUNITY ISOLATION AS ITS OWN GRAPH ---------- */
+/* Clicking a community lifts just that cluster out and re-runs the force layout
+   on the sub-graph alone, so it reads as a standalone network rather than a
+   coloured patch sitting inside the other 72 nodes. */
+function layoutSubset(ids,fill){
+  const sub=new Graph();
+  ids.forEach(id=>sub.addNode(id,{x:nodeMeta[id].bx,y:nodeMeta[id].by}));
+  graph.forEachEdge((e,a,src,tgt)=>{
+    if(sub.hasNode(src)&&sub.hasNode(tgt)&&!sub.hasEdge(src,tgt)) sub.addEdge(src,tgt);
+  });
+  forceAtlas2.assign(sub,{
+    iterations:300,
+    settings:{slowDown:6,gravity:1.4,scalingRatio:12,barnesHutOptimize:false,strongGravityMode:false}
+  });
+  // scale the result to `fill` of the original canvas extent and centre it
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  sub.forEachNode((id,a)=>{
+    if(a.x<minX)minX=a.x; if(a.x>maxX)maxX=a.x;
+    if(a.y<minY)minY=a.y; if(a.y>maxY)maxY=a.y;
+  });
+  const sw=Math.max(maxX-minX,1e-6), sh=Math.max(maxY-minY,1e-6);
+  const k=Math.min(BBOX.w*fill/sw, BBOX.h*fill/sh);
+  const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
+  const out={};
+  sub.forEachNode((id,a)=>{ out[id]={x:BBOX.cx+(a.x-cx)*k, y:BBOX.cy+(a.y-cy)*k}; });
+  return out;
+}
+
+function runCommunity(cid){
+  clearLink();
+  state.activeComm=cid;
+  state.search=""; searchInput.value="";
+  const ids=NODES.filter(n=>n[4]===cid && nodeVisible(n[0])).map(n=>n[0]);
+  animateTo(layoutSubset(ids,0.78));
+  bannerText.innerHTML=`<b>${COMMUNITIES[cid].name}</b>`;
+  banner.classList.add("open");
+  renderer.refresh();
+  renderer.getCamera().animate({x:0.5,y:0.5,ratio:0.9},{duration:750});
+}
+
+function clearCommunity(){
+  if(state.activeComm===null) return;
+  state.activeComm=null;
+  document.querySelectorAll(".comm-row").forEach(r=>r.classList.remove("active"));
+  banner.classList.remove("open");
+  const targets={};
+  graph.forEachNode(id=>{ targets[id]={x:nodeMeta[id].bx,y:nodeMeta[id].by}; });
+  animateTo(targets);
+  renderer.refresh();
+  renderer.getCamera().animate({x:0.5,y:0.5,ratio:1.2},{duration:750});
+}
+
+/* ---------- HOVER (smooth cross-fade, Obsidian-style) ---------- */
+/* The highlight ramps in and the rest of the graph dims out over HOVER_MS
+   rather than snapping, so nothing "pops" under the cursor. */
+const HOVER_MS=260;
+let hoverFrame=null, hoverLast=0;
+
+function stepHover(now){
+  const dt=now-hoverLast; hoverLast=now;
+  const dir=state.hoverTarget>state.hoverT?1:-1;
+  state.hoverT+=dir*(dt/HOVER_MS);
+  if((dir>0&&state.hoverT>=state.hoverTarget)||(dir<0&&state.hoverT<=state.hoverTarget)){
+    state.hoverT=state.hoverTarget;
+    hoverFrame=null;
+    if(state.hoverT===0){ state.hoverNode=null; state.hoverNbs=new Set(); }
+    renderer.refresh();
+    return;
+  }
+  renderer.refresh();
+  hoverFrame=requestAnimationFrame(stepHover);
+}
+function driveHover(){
+  if(hoverFrame) return;
+  hoverLast=performance.now();
+  hoverFrame=requestAnimationFrame(stepHover);
+}
+// rAF stops in a hidden tab; land on the target so we never come back mid-fade
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden) return;
+  if(hoverFrame){ cancelAnimationFrame(hoverFrame); hoverFrame=null; }
+  state.hoverT=state.hoverTarget;
+  if(state.hoverT===0){ state.hoverNode=null; state.hoverNbs=new Set(); }
+  renderer.refresh();
+});
+
+renderer.on("enterNode",({node})=>{
+  state.hoverNode=node;
+  const nbs=new Set([node]);
+  graph.forEachNeighbor(node,n=>nbs.add(n));
+  state.hoverNbs=nbs;
+  state.hoverTarget=1;
+  driveHover();
+});
+renderer.on("leaveNode",()=>{
+  state.hoverTarget=0;
+  driveHover();
+});
+
+/* ---------- CLICK / DOSSIER ---------- */
+const dossier=document.getElementById("dossier");
+const dossierBody=document.getElementById("dossier-body");
+document.getElementById("dossier-close").onclick=()=>{ dossier.classList.remove("open"); state.selected=null; renderer.refresh(); };
+
+function openDossier(id){
+  const m=nodeMeta[id];
+  const comm=COMMUNITIES[m.community];
+  const deg=graph.degree(id);
+  let treeRow="";
+  if(state.link && state.link.nodes.has(id)){
+    const lvl=state.link.level[id];
+    const par=state.link.parent[id];
+    const kids=state.link.children[id].length;
+    treeRow=`<div class="d-row" style="color:#d2c1ff">
+      <b style="color:#d2c1ff">Chain position:</b> ${lvl===0?"primary":"step "+lvl}
+      ${par?` · under ${nodeMeta[par].label}`:""}
+      ${kids?` · ${kids} direct link${kids===1?"":"s"}`:""}
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">
+        Link follows this suspect's own contacts — ${nodeMeta[state.link.root].label} stays the primary.</div></div>`;
+  }
+  dossierBody.innerHTML=`
+    <div class="d-name">${m.label}</div>
+    <div><span class="badge" style="background:${ROLE_COLORS[m.role]}">${m.role}</span>
+    ${m.flagged?'<span class="flag-badge" style="margin-left:6px">FLAGGED</span>':''}</div>
+    <div class="d-row"><b>Location:</b> ${m.location}</div>
+    <div class="d-row"><b>Risk score:</b> ${m.risk.toFixed(2)}
+      <div class="risk-bar"><i style="width:${m.risk*100}%"></i></div></div>
+    <div class="d-row"><span class="dot" style="display:inline-block;background:${comm.base};margin-right:6px"></span>${comm.name}</div>
+    <div class="d-row"><b>Aliases:</b> ${m.aliases.join(", ")}</div>
+    <div class="d-row"><b>PageRank:</b> ${m.pagerank.toFixed(2)}</div>
+    <div class="d-row"><b>Connections:</b> ${deg}</div>
+    ${treeRow}
+    <div class="d-actions">
+      <div class="btn primary" id="btn-link">${state.link&&state.link.nodes.has(id)?"Link from here":"Link"}</div>
+      <div class="depth-ctl">
+        <span class="step" id="depth-down">−</span>
+        <span class="val" id="depth-val">${state.linkDepth}</span>
+        <span class="step" id="depth-up">+</span>
+      </div>
+    </div>
+    ${state.link?'<div class="btn" id="btn-unlink" style="margin-top:8px">Reset view</div>':""}
+  `;
+  const bl=document.getElementById("btn-link");
+  if(bl) bl.onclick=()=>runLink(id);
+  const bu=document.getElementById("btn-unlink");
+  if(bu) bu.onclick=()=>{ clearLink(); clearCommunity(); };
+  const dv=document.getElementById("depth-val");
+  // Depth sets how many hops the NEXT Link expands. The tree only ever grows, so
+  // it is never applied retroactively — Reset layout starts a fresh investigation.
+  document.getElementById("depth-down").onclick=()=>{
+    state.linkDepth=Math.max(1,state.linkDepth-1); dv.textContent=state.linkDepth;
+  };
+  document.getElementById("depth-up").onclick=()=>{
+    state.linkDepth=Math.min(6,state.linkDepth+1); dv.textContent=state.linkDepth;
+  };
+  dossier.classList.add("open");
+  state.selected=id;
+  renderer.refresh();
+}
+renderer.on("clickNode",({node})=>{ flyTo(node); openDossier(node); });
+
+/* ---------- CAMERA FLY ---------- */
+function flyTo(id){
+  const disp=renderer.getNodeDisplayData(id);
+  if(!disp) return;
+  renderer.getCamera().animate({x:disp.x,y:disp.y,ratio:0.5},{duration:600});
+}
+
+/* ---------- DRAG ---------- */
+let dragging=null;
+renderer.on("downNode",({node})=>{ dragging=node; renderer.getCamera().disable(); });
+renderer.getMouseCaptor().on("mousemovebody",(e)=>{
+  if(!dragging) return;
+  const p=renderer.viewportToGraph(e);
+  graph.setNodeAttribute(dragging,"x",p.x);
+  graph.setNodeAttribute(dragging,"y",p.y);
+  e.preventSigmaDefault(); e.original.preventDefault(); e.original.stopPropagation();
+});
+function endDrag(){ if(dragging){ dragging=null; renderer.getCamera().enable(); } }
+renderer.getMouseCaptor().on("mouseup",endDrag);
+renderer.getMouseCaptor().on("mouseupbody",endDrag);
+
+/* ---------- SEARCH ---------- */
+const searchInput=document.getElementById("search");
+searchInput.addEventListener("input",()=>{
+  const q=searchInput.value.trim().toLowerCase();
+  if(!q){ state.search=""; renderer.refresh(); return; }
+  const hit=NODES.find(([id,label,role,loc,comm,pr,rk,fl,al])=>{
+    return label.toLowerCase().includes(q)
+      || loc.toLowerCase().includes(q)
+      || al.some(a=>a.toLowerCase().includes(q));
+  });
+  if(hit){
+    state.search=hit[0];
+    renderer.refresh();
+    flyTo(hit[0]);
+  }else{
+    state.search="__none__";
+    renderer.refresh();
+  }
+});
+// Enter on a search hit opens its dossier, so search -> LINK is two keystrokes.
+searchInput.addEventListener("keydown",e=>{
+  if(e.key!=="Enter") return;
+  if(state.search && state.search!=="__none__"){ flyTo(state.search); openDossier(state.search); }
+});
+
+/* ---------- SIDE PANEL TOGGLE ---------- */
+/* Collapsing the panel hands the whole width to the graph. Sigma is told to
+   re-measure once the width transition has finished. */
+const appEl=document.getElementById("app");
+const sidebarEl=document.getElementById("sidebar");
+document.getElementById("side-toggle").onclick=()=>{
+  appEl.classList.toggle("side-closed");
+};
+// re-measure when the panel has finished sliding (plus a fallback for the case
+// where the transition is skipped, e.g. reduced-motion or a background tab)
+sidebarEl.addEventListener("transitionend",e=>{
+  if(e.propertyName!=="width") return;
+  renderer.resize(); renderer.refresh();
+});
+
+/* ---------- SIDEBAR: COMMUNITIES ---------- */
+const commList=document.getElementById("comm-list");
+COMMUNITIES.forEach(c=>{
+  const count=NODES.filter(n=>n[4]===c.id).length;
+  const row=document.createElement("div");
+  row.className="comm-row"; row.dataset.comm=c.id;
+  row.innerHTML=`<span class="dot" style="background:${c.base}"></span>
+    <div class="comm-info"><div class="cn">${c.name}</div><div class="cl">${c.leader}</div></div>
+    <span class="comm-count">${count}</span>`;
+  row.addEventListener("click",()=>{
+    if(state.activeComm===c.id){ clearCommunity(); }
+    else{
+      commList.querySelectorAll(".comm-row").forEach(r=>r.classList.remove("active"));
+      row.classList.add("active");
+      runCommunity(c.id);
+    }
+  });
+  commList.appendChild(row);
+});
+
+/* ---------- SIDEBAR: TOP RISK ---------- */
+const riskList=document.getElementById("risk-list");
+[...NODES].sort((a,b)=>b[6]-a[6]).slice(0,8).forEach((n,i)=>{
+  const row=document.createElement("div");
+  row.className="risk-row";
+  row.innerHTML=`<span class="rank">${String(i+1).padStart(2,"0")}</span>
+    <span class="rname">${n[1]}</span><span class="rscore">${n[6].toFixed(2)}</span>`;
+  row.addEventListener("click",()=>{ flyTo(n[0]); openDossier(n[0]); });
+  riskList.appendChild(row);
+});
+
+/* ---------- SIDEBAR: ROLE FILTERS ---------- */
+const roleList=document.getElementById("role-list");
+ROLES.forEach(r=>{
+  const lab=document.createElement("label");
+  lab.className="role-filter";
+  lab.innerHTML=`<input type="checkbox" checked><span class="dot" style="background:${ROLE_COLORS[r]}"></span>${r}`;
+  lab.querySelector("input").addEventListener("change",e=>{
+    if(e.target.checked) state.enabledRoles.add(r); else state.enabledRoles.delete(r);
+    renderer.refresh();
+  });
+  roleList.appendChild(lab);
+});
+
+/* ---------- CLICK EMPTY TO CLOSE ---------- */
+renderer.on("clickStage",()=>{
+  dossier.classList.remove("open"); state.selected=null; renderer.refresh();
+});   // NB: leaves an active LINK tree intact — use Reset layout / banner ✕ to drop it
+
+renderer.refresh();
+</script>
+</body>
+</html>
